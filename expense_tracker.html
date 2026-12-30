@@ -47,9 +47,9 @@ input[type="date"]::-webkit-date-and-time-value{
 <main>
 <h1 class="app-title">Spese</h1><p class="intro">Tieni sotto controllo i tuoi movimenti.</p>
 <nav class="tabs" aria-label="Raccolte">
-<button class="tab" data-collection="Roberto" aria-selected="true">👤 Roberto</button>
+<button class="tab" data-collection="Roberto" aria-selected="false">👤 Roberto</button>
 <button class="tab" data-collection="Francesca" aria-selected="false">👤 Francesca</button>
-<button class="tab" data-collection="Spese in comune" aria-selected="false">🏠 Comune</button>
+<button class="tab" data-collection="Spese in comune" aria-selected="true">🏠 Comune</button>
 </nav>
 <section class="summary" aria-label="Riepilogo">
 <div class="stat"><span>Totale raccolta</span><strong id="total">€ 0,00</strong></div>
@@ -57,7 +57,7 @@ input[type="date"]::-webkit-date-and-time-value{
 <div class="stat"><span>Questo mese</span><strong id="monthTotal">€ 0,00</strong></div>
 </section>
 <section class="panel">
-<div class="form-heading"><h2 id="formTitle">Aggiungi una spesa · Roberto</h2><button class="cancel-btn" id="cancelEdit" type="button" hidden>Annulla</button></div>
+<div class="form-heading"><h2 id="formTitle">Aggiungi una spesa · Spese in comune</h2><button class="cancel-btn" id="cancelEdit" type="button" hidden>Annulla</button></div>
 <form id="expenseForm">
 <div class="formgrid">
 <div><label for="date">Data</label><input id="date" name="date" type="date" required></div>
@@ -89,7 +89,7 @@ input[type="date"]::-webkit-date-and-time-value{
      e GET ?collection=Roberto (o Francesca / Spese%20in%20comune), restituendo un array JSON di movimenti.
 */
 const API_URL = "https://script.google.com/macros/s/AKfycbwt_yAeOpsUwtzL3M3JILaVOklk4LlYiD-re6UtXbAuJA-bCVL346qtiI9dfPNrwbYx/exec"; // Incolla qui l'URL della tua Web App Google Apps Script.
-let activeCollection = "Roberto";
+let activeCollection = "Spese in comune";
 let entries = [];
 const $ = id => document.getElementById(id);
 const euro = n => new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"}).format(Number(n)||0);
