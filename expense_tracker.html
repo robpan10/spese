@@ -16,25 +16,8 @@ main{max-width:980px;margin:auto;padding:22px 14px 40px}.app-title{font-size:25p
 .stat span{display:block;color:var(--muted);font-size:12px;font-weight:650}.stat strong{font-size:23px;display:block;margin-top:3px}
 h2{font-size:18px;margin:0 0 13px}.formgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .formgrid > div{min-width:0;max-width:100%}
-#date{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none}
-#date::-webkit-date-and-time-value{width:100%;min-width:0;text-align:left}
-#date::-webkit-calendar-picker-indicator{margin:0;padding:0}
-label{display:block;font-size:13px;font-weight:650;margin-bottom:5px}input,select,textarea{width:100%;border:1px solid #d9deE8;border-radius:10px;padding:12px;background:white;color:var(--ink);font:inherit;min-height:44px}
+label{display:block;font-size:13px;font-weight:650;margin-bottom:5px}input,select,textarea{width:100%;border:1px solid #d9dee8;border-radius:10px;padding:12px;background:white;color:var(--ink);font:inherit;min-height:44px}
 textarea{resize:vertical;min-height:44px}
-.formgrid > div{min-width:0}
-input[type="date"]{
-  -webkit-appearance:none;
-  appearance:none;
-  display:block;
-  box-sizing:border-box;
-  width:100%;
-  max-width:100%;
-  min-width:0;
-}
-input[type="date"]::-webkit-date-and-time-value{
-  margin:0;
-  text-align:left;
-}
 .wide{grid-column:1/-1}.primary{border:0;border-radius:11px;background:var(--accent);color:white;font-weight:750;padding:13px 18px;min-height:46px;cursor:pointer;width:100%}.primary:disabled{opacity:.55;cursor:wait}
 .toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:22px 0 10px}.toolbar h2{margin:0}.filters{display:flex;gap:8px;flex:1;justify-content:flex-end;min-width:0}.toolbar select{width:auto;min-width:0;max-width:190px;flex:1}@media(max-width:480px){.filters{width:100%;justify-content:stretch}.toolbar select{max-width:none;width:50%;font-size:13px;padding:10px 8px}}
 .items{display:grid;gap:9px}.item{display:flex;align-items:center;justify-content:space-between;gap:12px;background:white;border:1px solid var(--line);border-radius:13px;padding:12px 14px}.item strong{display:block}.item small{color:var(--muted)}.amount{font-weight:800;white-space:nowrap}.item-right{display:flex;align-items:center;gap:12px}.item-actions{display:flex;gap:6px}.icon-btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 9px;cursor:pointer;color:var(--ink);font-size:13px}.icon-btn.delete{color:#b42318}.form-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}.cancel-btn{border:0;background:transparent;color:var(--muted);font:inherit;cursor:pointer}.empty{color:var(--muted);text-align:center;padding:24px;border:1px dashed #cbd2df;border-radius:13px}
@@ -77,45 +60,48 @@ input[type="date"]::-webkit-date-and-time-value{
   </div>
 </div>
 <section class="items" id="items"><div class="empty">Nessun movimento da mostrare.</div></section>
-<p class="note">Questa è l'interfaccia HTML. Per salvare e sincronizzare i movimenti tra telefono e computer va collegata al progetto Google Apps Script associato al tuo Google Sheet.</p>
 </main>
 <script>
-/*
-  INTEGRAZIONE GOOGLE SHEETS
-  1) Pubblica il progetto Google Apps Script come app web.
-  2) Incolla qui l'URL /exec fornito da Apps Script.
-  3) L'API dovrà accettare POST JSON {action:"add", collection, date, description, amount, category, notes}
-     e GET ?collection=Roberto (o Francesca / Spese%20in%20comune), restituendo un array JSON di movimenti.
-*/
-const API_URL = "https://script.google.com/macros/s/AKfycbwt_yAeOpsUwtzL3M3JILaVOklk4LlYiD-re6UtXbAuJA-bCVL346qtiI9dfPNrwbYx/exec"; // Incolla qui l'URL della tua Web App Google Apps Script.
+const API_URL = "https://script.google.com/macros/s/AKfycbzch3pB8V08TIFmwxzxjxljv7VaTeS2Wcm7FQuptgconOx289gQ0HBUzuItLxz5D_18/exec";
 let activeCollection = "Spese in comune";
 let entries = [];
+let editingId = null;
 const $ = id => document.getElementById(id);
-const euro = n => new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"}).format(Number(n)||0);
+const euro = n => new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"}).format(numericAmount(n));
 const today = new Date();
-$("date").value = [String(today.getDate()).padStart(2,"0"),String(today.getMonth()+1).padStart(2,"0"),today.getFullYear()].join("/");
+const pad = n => String(n).padStart(2,"0");
+const todayText = () => pad(today.getDate())+"/"+pad(today.getMonth()+1)+"/"+today.getFullYear();
+$("date").value = todayText();
+
 function setStatus(message,type=""){ $("status").textContent=message; $("status").className="status "+type; }
+
 function setCollection(name){
   activeCollection=name;
   document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.collection===name)));
-  $("formTitle").textContent="Aggiungi una spesa · "+name;
+  resetEditor();
+  entries=[];
+  render();
   loadEntries();
 }
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setCollection(b.dataset.collection)));
+
 async function loadEntries(){
-  if(!API_URL){entries=[];render();setStatus("Interfaccia pronta. Manca il collegamento a Google Sheets.");return;}
+  const requested=activeCollection;
   try{
-    const res=await fetch(API_URL+"?collection="+encodeURIComponent(activeCollection));
+    const res=await fetch(API_URL+"?collection="+encodeURIComponent(requested));
     if(!res.ok) throw new Error("Risposta non valida dal servizio.");
-    const data=await res.json(); entries=Array.isArray(data)?data:(data.entries||[]);
+    const data=await res.json();
+    if(data.success===false) throw new Error(data.message||"Lettura non riuscita.");
+    if(requested!==activeCollection) return;
+    entries=Array.isArray(data)?data:(data.entries||[]);
     render();setStatus("Dati sincronizzati con Google Sheets.","ok");
   }catch(e){setStatus("Impossibile leggere i dati: "+e.message,"err");}
 }
-let editingId = null;
+
 function resetEditor(){
   editingId=null;
   $("expenseForm").reset();
-  $("date").value=[String(today.getDate()).padStart(2,"0"),String(today.getMonth()+1).padStart(2,"0"),today.getFullYear()].join("/");
+  $("date").value=todayText();
   $("formTitle").textContent="Aggiungi una spesa · "+activeCollection;
   $("saveBtn").textContent="＋ Salva spesa";
   $("cancelEdit").hidden=true;
@@ -124,55 +110,56 @@ $("cancelEdit").addEventListener("click",resetEditor);
 
 $("expenseForm").addEventListener("submit",async e=>{
   e.preventDefault();
-  if(!API_URL){setStatus("Prima va collegato Google Sheets.","err");return;}
   const wasEditing=Boolean(editingId);
   const isoDate=dateToISO($("date").value);
   if(!isoDate){setStatus("Inserisci una data valida nel formato gg/mm/aaaa.","err");$("date").focus();return;}
-  const payload={action:wasEditing?"update":"add",id:editingId,collection:activeCollection,date:isoDate,description:$("description").value.trim(),amount:Number($("amount").value),category:$("category").value,notes:$("notes").value.trim()};
+  const current=entries.find(x=>String(x.id)===String(editingId));
+  const payload={action:wasEditing?"update":"add",id:editingId,collection:activeCollection,date:isoDate,description:$("description").value.trim(),amount:Number($("amount").value),category:$("category").value,payment:(current&&current.payment)||"",notes:$("notes").value.trim()};
   const btn=$("saveBtn");btn.disabled=true;btn.textContent=wasEditing?"Aggiornamento…":"Salvataggio…";
   try{
     const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)});
-    const result=await res.json();if(!res.ok||result.success===false)throw new Error(result.message||"Operazione non riuscita.");
+    const result=await res.json();
+    if(!res.ok||result.success===false) throw new Error(result.message||"Operazione non riuscita.");
     resetEditor();await loadEntries();setStatus(wasEditing?"Spesa aggiornata.":"Spesa salvata correttamente.","ok");
   }catch(err){setStatus("Errore: "+err.message,"err");}
-  finally{btn.disabled=false;if(!editingId)btn.textContent="＋ Salva spesa";}
+  finally{btn.disabled=false;btn.textContent=editingId?"Salva modifiche":"＋ Salva spesa";}
 });
 
+function isoParts(year,month,day){
+  const d=new Date(year,month-1,day);
+  const valid=d.getFullYear()===year&&d.getMonth()===month-1&&d.getDate()===day;
+  return valid?year+"-"+pad(month)+"-"+pad(day):"";
+}
 function dateToISO(value){
-  if(!value) return "";
-  const s=String(value).trim();
-  let m=s.match(/^([0-9]{1,2})[\\/.-]([0-9]{1,2})[\\/.-]([0-9]{4})$/);
-  if(m){
-    const day=Number(m[1]),month=Number(m[2]),year=Number(m[3]),d=new Date(year,month-1,day);
-    if(d.getFullYear()!==year||d.getMonth()!==month-1||d.getDate()!==day) return "";
-    return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
-  }
-  m=s.match(/^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})/);
-  if(m){
-    const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]),d=new Date(year,month-1,day);
-    return d.getFullYear()===year&&d.getMonth()===month-1&&d.getDate()===day?year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0"):"";
-  }
-  const d=new Date(s);
-  return Number.isNaN(d.getTime())?"":[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+  const s=String(value??"").trim();
+  let m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if(m) return isoParts(Number(m[3]),Number(m[2]),Number(m[1]));
+  m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m) return isoParts(Number(m[1]),Number(m[2]),Number(m[3]));
+  return "";
 }
 function dateForInput(value){
   const iso=dateToISO(value); if(!iso) return "";
   const [year,month,day]=iso.split("-"); return day+"/"+month+"/"+year;
 }
 function dateForDisplay(value){return dateForInput(value)||String(value??"");}
-function monthKey(value){const iso=dateToISO(value);return iso?iso.slice(0,7):"";}
+function monthKey(value){return dateToISO(value).slice(0,7);}
+
+function numericAmount(value){
+  if(typeof value==="number") return Number.isFinite(value)?value:0;
+  let s=String(value??"").trim().replace(/[€\s]/g,"");
+  if(s.includes(",")&&s.includes(".")) s=s.replace(/\./g,"").replace(",",".");
+  else if(s.includes(",")) s=s.replace(",",".");
+  const n=Number(s);
+  return Number.isFinite(n)?n:0;
+}
+
 function startEdit(id){
   const item=entries.find(x=>String(x.id)===String(id));if(!item)return;
   editingId=item.id;
   $("date").value=dateForInput(item.date);
-  if(!$("date").value){
-    setStatus("La data di questa spesa non è riconosciuta. Controlla la data prima di salvare.","err");
-  }
-  const rawAmount = item.amount;
-  const parsedAmount = typeof rawAmount === "number"
-    ? rawAmount
-    : Number(String(rawAmount ?? "").trim().replace(/\\./g, "").replace(",", "."));
-  $("amount").value = Number.isFinite(parsedAmount) ? parsedAmount.toFixed(2) : "";
+  if(!$("date").value) setStatus("La data di questa spesa non è riconosciuta. Controllala prima di salvare.","err");
+  $("amount").value=numericAmount(item.amount).toFixed(2);
   $("category").value=item.category||"";
   $("description").value=item.description||"";
   $("notes").value=item.notes||"";
@@ -181,78 +168,52 @@ function startEdit(id){
   $("cancelEdit").hidden=false;
   $("expenseForm").scrollIntoView({behavior:"smooth",block:"start"});
 }
+
 async function deleteEntry(id){
   const item=entries.find(x=>String(x.id)===String(id));if(!item)return;
-  if(!confirm("Vuoi eliminare la spesa «"+(item.description||"") +"»?"))return;
+  if(!confirm("Vuoi eliminare la spesa «"+(item.description||"")+"»?"))return;
   try{
     const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"delete",collection:activeCollection,id:id})});
-    const result=await res.json();if(!res.ok||result.success===false)throw new Error(result.message||"Eliminazione non riuscita.");
-    if(String(editingId)===String(id))resetEditor();
+    const result=await res.json();
+    if(!res.ok||result.success===false) throw new Error(result.message||"Eliminazione non riuscita.");
+    if(String(editingId)===String(id)) resetEditor();
     await loadEntries();setStatus("Spesa eliminata.","ok");
   }catch(err){setStatus("Errore durante l'eliminazione: "+err.message,"err");}
 }
 
-function monthKey(value){
-  if(value===null||value===undefined||value==="") return "";
-  if(value instanceof Date && !Number.isNaN(value.getTime()))
-    return value.getFullYear()+"-"+String(value.getMonth()+1).padStart(2,"0");
-  const s=String(value).trim();
-  let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if(m) return m[1]+"-"+String(Number(m[2])).padStart(2,"0");
-  m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
-  if(m) return m[3]+"-"+String(Number(m[2])).padStart(2,"0");
-  const d=new Date(s);
-  if(!Number.isNaN(d.getTime()))
-    return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
-  return "";
-}
-function numericAmount(value){
-  if(typeof value==="number") return Number.isFinite(value)?value:0;
-  let s=String(value??"").trim().replace(/[€\s]/g,"");
-  if(!s) return 0;
-  if(s.includes(",")&&s.includes(".")) s=s.replace(/\./g,"").replace(",",".");
-  else if(s.includes(",")) s=s.replace(",",".");
-  const n=Number(s);
-  return Number.isFinite(n)?n:0;
-}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
 function render(){
   const monthSelect=$("monthFilter"), categorySelect=$("categoryFilter");
-  const selectedMonth=monthSelect.value || "all";
-  const selectedCategory=categorySelect.value || "all";
-
+  const selectedMonth=monthSelect.value||"all";
+  const selectedCategory=categorySelect.value||"all";
   const months=[...new Set(entries.map(x=>monthKey(x.date)).filter(Boolean))].sort().reverse();
   const categories=[...new Set(entries.map(x=>String(x.category||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"it"));
 
   monthSelect.innerHTML='<option value="all">Tutti i mesi</option>'+months.map(m=>{
-    const parts=m.split("-");
-    const label=parts.length===2?new Date(Number(parts[0]),Number(parts[1])-1,1).toLocaleDateString("it-IT",{month:"long",year:"numeric"}):m;
-    return `<option value="${escapeHtml(m)}">${escapeHtml(label)}</option>`;
+    const [y,mo]=m.split("-").map(Number);
+    const label=new Date(y,mo-1,1).toLocaleDateString("it-IT",{month:"long",year:"numeric"});
+    return `<option value="${m}">${label}</option>`;
   }).join("");
   monthSelect.value=months.includes(selectedMonth)?selectedMonth:"all";
 
   categorySelect.innerHTML='<option value="all">Tutte le categorie</option>'+categories.map(c=>
-    `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`
-  ).join("");
+    `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
   categorySelect.value=categories.includes(selectedCategory)?selectedCategory:"all";
 
-  const filtered=entries.filter(x=>{
-    const dateMonth=monthKey(x.date);
-    const category=String(x.category||"").trim();
-    return (monthSelect.value==="all"||dateMonth===monthSelect.value) &&
-           (categorySelect.value==="all"||category===categorySelect.value);
-  });
+  const filtered=entries.filter(x=>
+    (monthSelect.value==="all"||monthKey(x.date)===monthSelect.value) &&
+    (categorySelect.value==="all"||String(x.category||"").trim()===categorySelect.value));
 
-  const sum=arr=>arr.reduce((total,x)=>total+numericAmount(x.amount),0);
   $("count").textContent=entries.length;
-  const key=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0");
-  $("monthTotal").textContent=euro(sum(entries.filter(x=>monthKey(x.date)===key)));
+  const key=today.getFullYear()+"-"+pad(today.getMonth()+1);
+  $("monthTotal").textContent=euro(entries.filter(x=>monthKey(x.date)===key).reduce((t,x)=>t+numericAmount(x.amount),0));
 
-  const list=filtered.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const list=filtered.slice().sort((a,b)=>dateToISO(b.date).localeCompare(dateToISO(a.date)));
   $("items").innerHTML=list.length?list.map(x=>`<article class="item"><div><strong>${escapeHtml(x.description||"Spesa")}</strong><small>${escapeHtml(dateForDisplay(x.date))} · ${escapeHtml(x.category||"Altro")}</small></div><div class="item-right"><div class="amount">${euro(x.amount)}</div><div class="item-actions"><button class="icon-btn" type="button" data-edit="${escapeHtml(x.id)}" aria-label="Modifica spesa">Modifica</button><button class="icon-btn delete" type="button" data-delete="${escapeHtml(x.id)}" aria-label="Elimina spesa">Elimina</button></div></div></article>`).join(""):'<div class="empty">Nessuna spesa trovata con questi filtri.</div>';
   $("items").querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>startEdit(b.dataset.edit)));
   $("items").querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>deleteEntry(b.dataset.delete)));
 }
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 $("monthFilter").addEventListener("change",render);
 $("categoryFilter").addEventListener("change",render);
 loadEntries();
