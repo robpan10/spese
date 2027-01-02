@@ -59,7 +59,7 @@ input[type="date"]::-webkit-date-and-time-value{
 <div class="form-heading"><h2 id="formTitle">Aggiungi una spesa · Spese in comune</h2><button class="cancel-btn" id="cancelEdit" type="button" hidden>Annulla</button></div>
 <form id="expenseForm">
 <div class="formgrid">
-<div><label for="date">Data</label><input id="date" name="date" type="date" required></div>
+<div><label for="date">Data</label><input id="date" name="date" type="text" inputmode="numeric" placeholder="gg/mm/aaaa" maxlength="10" autocomplete="off" required></div>
 <div><label for="amount">Importo (€)</label><input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required></div>
 <div><label for="category">Categoria</label><select id="category" name="category" required><option value="">Seleziona…</option><option>Casa</option><option>Alimentari</option><option>Trasporti</option><option>Ristoranti</option><option>Salute</option><option>Shopping</option><option>Utenze</option><option>Abbonamenti</option><option>Viaggi</option><option>Tempo libero</option><option>Altro</option></select></div>
 <div class="wide"><label for="description">Descrizione</label><input id="description" name="description" maxlength="120" placeholder="Es. spesa supermercato" required></div>
@@ -93,7 +93,7 @@ let entries = [];
 const $ = id => document.getElementById(id);
 const euro = n => new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"}).format(Number(n)||0);
 const today = new Date();
-$("date").value = [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+$("date").value = [String(today.getDate()).padStart(2,"0"),String(today.getMonth()+1).padStart(2,"0"),today.getFullYear()].join("/");
 function setStatus(message,type=""){ $("status").textContent=message; $("status").className="status "+type; }
 function setCollection(name){
   activeCollection=name;
@@ -115,7 +115,7 @@ let editingId = null;
 function resetEditor(){
   editingId=null;
   $("expenseForm").reset();
-  $("date").value=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
+  $("date").value=[String(today.getDate()).padStart(2,"0"),String(today.getMonth()+1).padStart(2,"0"),today.getFullYear()].join("/");
   $("formTitle").textContent="Aggiungi una spesa · "+activeCollection;
   $("saveBtn").textContent="＋ Salva spesa";
   $("cancelEdit").hidden=true;
@@ -126,8 +126,9 @@ $("expenseForm").addEventListener("submit",async e=>{
   e.preventDefault();
   if(!API_URL){setStatus("Prima va collegato Google Sheets.","err");return;}
   const wasEditing=Boolean(editingId);
-  if(!$("date").value){setStatus("Inserisci una data valida prima di salvare.","err");$("date").focus();return;}
-  const payload={action:wasEditing?"update":"add",id:editingId,collection:activeCollection,date:$("date").value,description:$("description").value.trim(),amount:Number($("amount").value),category:$("category").value,notes:$("notes").value.trim()};
+  const isoDate=dateToISO($("date").value);
+  if(!isoDate){setStatus("Inserisci una data valida nel formato gg/mm/aaaa.","err");$("date").focus();return;}
+  const payload={action:wasEditing?"update":"add",id:editingId,collection:activeCollection,date:isoDate,description:$("description").value.trim(),amount:Number($("amount").value),category:$("category").value,notes:$("notes").value.trim()};
   const btn=$("saveBtn");btn.disabled=true;btn.textContent=wasEditing?"Aggiornamento…":"Salvataggio…";
   try{
     const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)});
@@ -137,22 +138,29 @@ $("expenseForm").addEventListener("submit",async e=>{
   finally{btn.disabled=false;if(!editingId)btn.textContent="＋ Salva spesa";}
 });
 
-function dateForInput(value){
+function dateToISO(value){
   if(!value) return "";
-  // Date ISO already suitable for input[type=date]
   const s=String(value).trim();
-  let m=s.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
-  if(m) return `${m[1]}-${m[2]}-${m[3]}`;
-  // Italian date from older rows: dd/MM/yyyy or dd-MM-yyyy
-  m=s.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})$/);
-  if(m) return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
-  // Last resort for a serialized JavaScript date
-  const d=new Date(s);
-  if(!Number.isNaN(d.getTime())){
-    return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+  let m=s.match(/^([0-9]{1,2})[\\/.-]([0-9]{1,2})[\\/.-]([0-9]{4})$/);
+  if(m){
+    const day=Number(m[1]),month=Number(m[2]),year=Number(m[3]),d=new Date(year,month-1,day);
+    if(d.getFullYear()!==year||d.getMonth()!==month-1||d.getDate()!==day) return "";
+    return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
   }
-  return "";
+  m=s.match(/^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})/);
+  if(m){
+    const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]),d=new Date(year,month-1,day);
+    return d.getFullYear()===year&&d.getMonth()===month-1&&d.getDate()===day?year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0"):"";
+  }
+  const d=new Date(s);
+  return Number.isNaN(d.getTime())?"":[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 }
+function dateForInput(value){
+  const iso=dateToISO(value); if(!iso) return "";
+  const [year,month,day]=iso.split("-"); return day+"/"+month+"/"+year;
+}
+function dateForDisplay(value){return dateForInput(value)||String(value??"");}
+function monthKey(value){const iso=dateToISO(value);return iso?iso.slice(0,7):"";}
 function startEdit(id){
   const item=entries.find(x=>String(x.id)===String(id));if(!item)return;
   editingId=item.id;
@@ -240,7 +248,7 @@ function render(){
   $("monthTotal").textContent=euro(sum(entries.filter(x=>monthKey(x.date)===key)));
 
   const list=filtered.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  $("items").innerHTML=list.length?list.map(x=>`<article class="item"><div><strong>${escapeHtml(x.description||"Spesa")}</strong><small>${escapeHtml(x.date||"")} · ${escapeHtml(x.category||"Altro")}</small></div><div class="item-right"><div class="amount">${euro(x.amount)}</div><div class="item-actions"><button class="icon-btn" type="button" data-edit="${escapeHtml(x.id)}" aria-label="Modifica spesa">Modifica</button><button class="icon-btn delete" type="button" data-delete="${escapeHtml(x.id)}" aria-label="Elimina spesa">Elimina</button></div></div></article>`).join(""):'<div class="empty">Nessuna spesa trovata con questi filtri.</div>';
+  $("items").innerHTML=list.length?list.map(x=>`<article class="item"><div><strong>${escapeHtml(x.description||"Spesa")}</strong><small>${escapeHtml(dateForDisplay(x.date))} · ${escapeHtml(x.category||"Altro")}</small></div><div class="item-right"><div class="amount">${euro(x.amount)}</div><div class="item-actions"><button class="icon-btn" type="button" data-edit="${escapeHtml(x.id)}" aria-label="Modifica spesa">Modifica</button><button class="icon-btn delete" type="button" data-delete="${escapeHtml(x.id)}" aria-label="Elimina spesa">Elimina</button></div></div></article>`).join(""):'<div class="empty">Nessuna spesa trovata con questi filtri.</div>';
   $("items").querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>startEdit(b.dataset.edit)));
   $("items").querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>deleteEntry(b.dataset.delete)));
 }
