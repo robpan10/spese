@@ -44,7 +44,7 @@ textarea{resize:vertical;min-height:44px}
 <div class="formgrid">
 <div><label for="date">Data</label><input id="date" name="date" type="text" inputmode="numeric" placeholder="gg/mm/aaaa" maxlength="10" autocomplete="off" required></div>
 <div><label for="amount">Importo (€)</label><input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required></div>
-<div><label for="category">Categoria</label><select id="category" name="category" required><option value="">Seleziona…</option><option>Casa</option><option>Alimentari</option><option>Trasporti</option><option>Ristoranti</option><option>Salute</option><option>Shopping</option><option>Utenze</option><option>Abbonamenti</option><option>Viaggi</option><option>Tempo libero</option><option>Altro</option></select></div>
+</select></div>
 <div class="wide"><label for="description">Descrizione</label><input id="description" name="description" maxlength="120" placeholder="Es. spesa supermercato" required></div>
 <div class="wide"><label for="notes">Note (facoltative)</label><textarea id="notes" name="notes" rows="1" placeholder="Aggiungi un dettaglio…"></textarea></div>
 </div>
@@ -56,7 +56,7 @@ textarea{resize:vertical;min-height:44px}
   <h2>Movimenti</h2>
   <div class="filters">
     <select id="monthFilter" aria-label="Filtra per mese"><option value="all">Tutti i mesi</option></select>
-    <select id="categoryFilter" aria-label="Filtra per categoria"><option value="all">Tutte le categorie</option></select>
+</select>
   </div>
 </div>
 <section class="items" id="items"><div class="empty">Nessun movimento da mostrare.</div></section>
@@ -114,7 +114,7 @@ $("expenseForm").addEventListener("submit",async e=>{
   const isoDate=dateToISO($("date").value);
   if(!isoDate){setStatus("Inserisci una data valida nel formato gg/mm/aaaa.","err");$("date").focus();return;}
   const current=entries.find(x=>String(x.id)===String(editingId));
-  const payload={action:wasEditing?"update":"add",id:editingId,collection:activeCollection,date:isoDate,description:$("description").value.trim(),amount:Number($("amount").value),category:$("category").value,payment:(current&&current.payment)||"",notes:$("notes").value.trim()};
+  const payload={action:wasEditing?"update":"add",id:editingId,collection:activeCollection,date:isoDate,description:$("description").value.trim(),amount:Number($("amount").value),payment:(current&&current.payment)||"",notes:$("notes").value.trim()};
   const btn=$("saveBtn");btn.disabled=true;btn.textContent=wasEditing?"Aggiornamento…":"Salvataggio…";
   try{
     const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload)});
@@ -160,7 +160,6 @@ function startEdit(id){
   $("date").value=dateForInput(item.date);
   if(!$("date").value) setStatus("La data di questa spesa non è riconosciuta. Controllala prima di salvare.","err");
   $("amount").value=numericAmount(item.amount).toFixed(2);
-  $("category").value=item.category||"";
   $("description").value=item.description||"";
   $("notes").value=item.notes||"";
   $("formTitle").textContent="Modifica spesa · "+activeCollection;
@@ -184,11 +183,10 @@ async function deleteEntry(id){
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
 function render(){
-  const monthSelect=$("monthFilter"), categorySelect=$("categoryFilter");
+  const monthSelect=$("monthFilter");
   const selectedMonth=monthSelect.value||"all";
-  const selectedCategory=categorySelect.value||"all";
   const months=[...new Set(entries.map(x=>monthKey(x.date)).filter(Boolean))].sort().reverse();
-  const categories=[...new Set(entries.map(x=>String(x.category||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"it"));
+
 
   monthSelect.innerHTML='<option value="all">Tutti i mesi</option>'+months.map(m=>{
     const [y,mo]=m.split("-").map(Number);
@@ -197,25 +195,19 @@ function render(){
   }).join("");
   monthSelect.value=months.includes(selectedMonth)?selectedMonth:"all";
 
-  categorySelect.innerHTML='<option value="all">Tutte le categorie</option>'+categories.map(c=>
-    `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
-  categorySelect.value=categories.includes(selectedCategory)?selectedCategory:"all";
+  const filtered=entries.filter(x=>monthSelect.value==="all"||monthKey(x.date)===monthSelect.value);
 
-  const filtered=entries.filter(x=>
-    (monthSelect.value==="all"||monthKey(x.date)===monthSelect.value) &&
-    (categorySelect.value==="all"||String(x.category||"").trim()===categorySelect.value));
 
   $("count").textContent=entries.length;
   const key=today.getFullYear()+"-"+pad(today.getMonth()+1);
   $("monthTotal").textContent=euro(entries.filter(x=>monthKey(x.date)===key).reduce((t,x)=>t+numericAmount(x.amount),0));
 
   const list=filtered.slice().sort((a,b)=>dateToISO(b.date).localeCompare(dateToISO(a.date)));
-  $("items").innerHTML=list.length?list.map(x=>`<article class="item"><div><strong>${escapeHtml(x.description||"Spesa")}</strong><small>${escapeHtml(dateForDisplay(x.date))} · ${escapeHtml(x.category||"Altro")}</small></div><div class="item-right"><div class="amount">${euro(x.amount)}</div><div class="item-actions"><button class="icon-btn" type="button" data-edit="${escapeHtml(x.id)}" aria-label="Modifica spesa">Modifica</button><button class="icon-btn delete" type="button" data-delete="${escapeHtml(x.id)}" aria-label="Elimina spesa">Elimina</button></div></div></article>`).join(""):'<div class="empty">Nessuna spesa trovata con questi filtri.</div>';
+  $("items").innerHTML=list.length?list.map(x=>`<article class="item"><div><strong>${escapeHtml(x.description||"Spesa")}</strong><small>${escapeHtml(dateForDisplay(x.date))}</small></div><div class="item-right"><div class="amount">${euro(x.amount)}</div><div class="item-actions"><button class="icon-btn" type="button" data-edit="${escapeHtml(x.id)}" aria-label="Modifica spesa">Modifica</button><button class="icon-btn delete" type="button" data-delete="${escapeHtml(x.id)}" aria-label="Elimina spesa">Elimina</button></div></div></article>`).join(""):'<div class="empty">Nessuna spesa trovata con questi filtri.</div>';
   $("items").querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>startEdit(b.dataset.edit)));
   $("items").querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>deleteEntry(b.dataset.delete)));
 }
 $("monthFilter").addEventListener("change",render);
-$("categoryFilter").addEventListener("change",render);
 loadEntries();
 </script>
 </body>
