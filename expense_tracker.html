@@ -185,15 +185,27 @@ async function deleteEntry(id){
 }
 
 function monthKey(value){
-  const s=String(value??"").trim();
-  if(!s) return "";
-  let m=s.match(/^([0-9]{4})-([0-9]{2})/);
-  if(m) return m[1]+"-"+m[2];
-  m=s.match(/^([0-9]{1,2})[\\/.-]([0-9]{1,2})[\\/.-]([0-9]{4})(?:\\s|$)/);
+  if(value===null||value===undefined||value==="") return "";
+  if(value instanceof Date && !Number.isNaN(value.getTime()))
+    return value.getFullYear()+"-"+String(value.getMonth()+1).padStart(2,"0");
+  const s=String(value).trim();
+  let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m) return m[1]+"-"+String(Number(m[2])).padStart(2,"0");
+  m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
   if(m) return m[3]+"-"+String(Number(m[2])).padStart(2,"0");
   const d=new Date(s);
-  if(!Number.isNaN(d.getTime())) return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+  if(!Number.isNaN(d.getTime()))
+    return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
   return "";
+}
+function numericAmount(value){
+  if(typeof value==="number") return Number.isFinite(value)?value:0;
+  let s=String(value??"").trim().replace(/[€\s]/g,"");
+  if(!s) return 0;
+  if(s.includes(",")&&s.includes(".")) s=s.replace(/\./g,"").replace(",",".");
+  else if(s.includes(",")) s=s.replace(",",".");
+  const n=Number(s);
+  return Number.isFinite(n)?n:0;
 }
 function render(){
   const monthSelect=$("monthFilter"), categorySelect=$("categoryFilter");
@@ -222,7 +234,7 @@ function render(){
            (categorySelect.value==="all"||category===categorySelect.value);
   });
 
-  const sum=arr=>arr.reduce((total,x)=>total+Number(x.amount||0),0);
+  const sum=arr=>arr.reduce((total,x)=>total+numericAmount(x.amount),0);
   $("count").textContent=entries.length;
   const key=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0");
   $("monthTotal").textContent=euro(sum(entries.filter(x=>monthKey(x.date)===key)));
